@@ -14,6 +14,12 @@ namespace TiemBanh.Api;
  [HttpGet("manage"),Authorize(Roles="Admin,Employee")] public Task<object> Manage(string? search=null)=>catalog.ListAsync(search,null,1,100,true);
  [HttpPost,Authorize(Roles="Admin")] public Task<object> Create(CakeRequest r)=>catalog.SaveAsync(Actor,null,r);
  [HttpPut("{id:int}"),Authorize(Roles="Admin")] public Task<object> Update(int id,CakeRequest r)=>catalog.SaveAsync(Actor,id,r);
+    [HttpDelete("{id:int}"), Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Delete(int id, [FromQuery] long version)
+    {
+        await catalog.DeleteAsync(Actor, id, version);
+        return NoContent();
+    }
  [HttpPut("{id:int}/stock"),Authorize(Roles="Admin")] public Task<object> Stock(int id,StockRequest r)=>catalog.StockAsync(Actor,id,r);
  // Quản lý ảnh bánh — xác thực signature file, giới hạn 5 MB và tên ngẫu nhiên.
  [HttpPost("images"),Authorize(Roles="Admin"),RequestSizeLimit(6*1024*1024)] public async Task<object> Image(IFormFile file){
