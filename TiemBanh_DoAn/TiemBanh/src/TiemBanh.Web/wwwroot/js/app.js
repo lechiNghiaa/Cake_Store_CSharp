@@ -19,7 +19,6 @@ async function safe(fn) { try { await fn(); } catch (e) { toast(e.message); } }
 function submit(form, handler) { form.addEventListener('submit', async e => { e.preventDefault(); const b = form.querySelector('button[type=submit],button:not([type])'); if (b) b.disabled = true; try { await handler(new FormData(form)); } catch (err) { toast(err.message); } finally { if (b) b.disabled = form.id === "checkout-form" && (!cart().length || !canShop()); } }); }
 // ==================== ĐIỀU HƯỚNG THEO VAI TRÒ ====================
 function userUI() {
-    $('#guest-receipt').hidden = true;
     $('#checkout-form').reset();
     const role = state.user?.role; document.querySelectorAll('.signed-nav').forEach(x => x.hidden = !role);
     document.querySelectorAll('.employee-nav').forEach(x => x.hidden = role !== 'Employee');
@@ -56,8 +55,27 @@ async function loadCatalog() {
     $('#catalog').innerHTML = empty('Đang tải danh sách bánh…');
     const data = await api('/cakes?' + q); state.cakes = data.items; state.total = data.total;
     $('#catalog-count').textContent = data.total + ' món bánh đang bán'; $('#page-label').textContent = `Trang ${state.page} / ${Math.max(1, Math.ceil(data.total / 6))}`; $('#prev-page').disabled = state.page <= 1; $('#next-page').disabled = state.page * 6 >= data.total;
-    $('#catalog').innerHTML = data.items.length ? data.items.map(c => `<article class="cake-card"><div class="cake-image"><img src="${esc(c.image || '/images/bakery.svg')}" alt="${esc(c.name)}" loading="lazy"><span class="category-pill">${esc(state.categories.find(x => x.id === c.categoryId)?.name || 'Bánh của tiệm')}</span></div><div class="cake-content"><h3>${esc(c.name)}</h3><p>${esc(c.description)}</p><div class="cake-bottom"><span><span class="price">${money(c.price)}</span><small class="stock-note">Còn ${c.available} bánh khả dụng</small></span><button class="add-cart" data-add="${c.id}" ${c.available <= 0 ? 'disabled' : ''}>${c.available > 0 ? 'Thêm vào giỏ +' : 'Tạm hết bánh'}</button></div></div></article>`).join('') : empty('Không tìm thấy bánh phù hợp. Hãy thử từ khóa khác.');
+    $('#catalog').innerHTML = data.items.length ? data.items.map(c => `<article class="cake-card"><div class="cake-image"><img src="${esc(c.image || '/images/bakery.svg')}" alt="${esc(c.name)}" loading="lazy"><span class="category-pill">${esc(state.categories.find(x => x.id === c.categoryId)?.name || 'Bánh của tiệm')}</span></div><div class="cake-content"><h3>${esc(c.name)}</h3><p>${esc(c.description)}</p><button type="button" class="link" data-detail="${c.id}">Xem chi tiết</button><div class="cake-bottom"><span><span class="price">${money(c.price)}</span><small class="stock-note">Còn ${c.available} bánh khả dụng</small></span><button class="add-cart" data-add="${c.id}" ${c.available <= 0 ? 'disabled' : ''}>${c.available > 0 ? 'Thêm vào giỏ +' : 'Tạm hết bánh'}</button></div></div></article>`).join('') : empty('Không tìm thấy bánh phù hợp. Hãy thử từ khóa khác.');
+    $('#catalog').querySelectorAll('[data-detail]').forEach(button => {
+        button.onclick = () => showCakeDetail(Number(button.dataset.detail));
+    });
     $('#catalog').querySelectorAll('[data-add]').forEach(b => b.onclick = () => addToCart(Number(b.dataset.add)));
+}
+function showCakeDetail(id) {
+    const cake = state.cakes.find((item) => item.id === id);
+    $('#cake-detail-title').textContent = cake.name;
+    $('#cake-detail-image').src = cake.image || '/images/bakery.svg';
+    $('#cake-detail-image').alt = cake.name;
+    $('#cake-detail-description').textContent = cake.description;
+    $('#cake-detail-price').textContent = money(cake.price);
+    $('#cake-detail-stock').textContent = `Còn ${cake.available} bánh khả dụng`;
+    const add = $('#cake-detail-add');
+    add.disabled = cake.available <= 0;
+    add.onclick = () => {
+        $('#cake-detail').close();
+        addToCart(id);
+    };
+    $('#cake-detail').showModal();
 }
 submit($('#search-form'), async () => { state.page = 1; await loadCatalog(); }); $('#category').onchange = () => safe(async () => { state.page = 1; await loadCatalog(); });
 $('#prev-page').onclick = () => safe(async () => { state.page--; await loadCatalog(); }); $('#next-page').onclick = () => safe(async () => { state.page++; await loadCatalog(); });
@@ -67,13 +85,43 @@ const cartKey = () => `tb-cart-${state.user?.id || 'guest'}`;
 function cart() { try { return JSON.parse(localStorage.getItem(cartKey()) || '[]'); } catch { return []; } }
 function saveCart(items) { localStorage.setItem(cartKey(), JSON.stringify(items)); sessionStorage.removeItem('tb-checkout'); updateCartCount(); }
 function updateCartCount() { $('#cart-count').textContent = cart().reduce((n, x) => n + x.quantity, 0); }
-function canShop() { return !state.user || state.user.role === 'Customer'; }
-function addToCart(id) { if (!canShop()) { toast('Chức năng mua bánh dành cho khách hàng.'); return; } const c = state.cakes.find(x => x.id === id); const items = cart(); const line = items.find(x => x.cakeId === id); if ((line?.quantity || 0) >= c.available) { toast('Số lượng vượt tồn khả dụng.'); return; } if (line) line.quantity++; else items.push({ cakeId: id, name: c.name, price: c.price, quantity: 1 }); saveCart(items); toast('Đã thêm ' + c.name + ' vào giỏ.'); }
+function canShop() {
+    return state.user?.role === 'Customer';
+}
+function addToCart(id) {
+    if (!state.user) {
+        $('#auth-dialog').showModal();
+        return;
+    }
+    if (!canShop()) {
+        toast('Chức năng mua bánh dành cho khách hàng.');
+        return;
+    }
+    const c = state.cakes.find((x) => x.id === id);
+    const items = cart();
+    const line = items.find((x) => x.cakeId === id);
+    if ((line?.quantity || 0) >= c.available) {
+        toast('Số lượng vượt tồn khả dụng.');
+        return;
+    }
+    if (line) line.quantity++;
+    else items.push({ cakeId: id, name: c.name, price: c.price, quantity: 1 });
+    saveCart(items);
+    toast('Đã thêm ' + c.name + ' vào giỏ.');
+}
 function renderCart() {
     const items = cart(); $('#cart-lines').innerHTML = items.length ? '<h2>Bánh trong giỏ</h2>' + items.map(l => `<div class="cart-line"><div><h3>${esc(l.name)}</h3><small>${money(l.price)} / bánh</small></div><input aria-label="Số lượng ${esc(l.name)}" data-quantity="${l.cakeId}" type="number" min="1" max="10000" value="${l.quantity}"><button type="button" class="link" data-remove="${l.cakeId}">Bỏ bánh</button></div>`).join('') : empty('Giỏ hàng đang trống. Hãy chọn một món bánh bạn thích.');
     // Tính tiền bánh / Tính tổng COD — preview; giá quyết định được tính lại tại Business.
     const subtotal = items.reduce((sum, l) => sum + l.price * l.quantity, 0); $('#cart-total').innerHTML = `<div><span>Tiền bánh</span><span>${money(subtotal)}</span></div><div><span>Phí giao hàng</span><span>${money(20000)}</span></div><div><span>Tổng COD dự kiến</span><span>${money(subtotal + (items.length ? 20000 : 0))}</span></div>`;
+    $('#checkout-form').hidden = !canShop();
+    $('#cart-sign-in').hidden = !!state.user;
+    $('#cart-sign-in').onclick = () => $('#auth-dialog').showModal();
     $('#place-order').disabled = !items.length || !canShop();
+    $('#cart-lines')
+        .querySelectorAll('input, button')
+        .forEach((control) => {
+            control.disabled = !canShop();
+        });
     for (const k of ['recipient', 'phone', 'address']) if (!$('#checkout-form').elements[k].value) $('#checkout-form').elements[k].value = state.user?.[k === 'recipient' ? 'fullName' : k] || '';
     document.querySelectorAll('[data-quantity]').forEach(el => el.onchange = () => { const n = Number(el.value); if (!Number.isInteger(n) || n < 1 || n > 10000) { toast('Số lượng từ 1 đến 10.000.'); renderCart(); return; } const a = cart(); a.find(x => x.cakeId === Number(el.dataset.quantity)).quantity = n; saveCart(a); renderCart(); });
     document.querySelectorAll('[data-remove]').forEach(el => el.onclick = () => { saveCart(cart().filter(x => x.cakeId !== Number(el.dataset.remove))); renderCart(); });
@@ -82,8 +130,11 @@ submit($('#checkout-form'), async f => {
     if (!canShop()) throw Error('Chức năng đặt bánh dành cho khách hàng.'); const draft = { ...Object.fromEntries(f), lines: cart().map(x => ({ cakeId: x.cakeId, quantity: x.quantity })) }; const fingerprint = JSON.stringify(draft); let previous = JSON.parse(sessionStorage.getItem('tb-checkout') || 'null');
     // Chống gửi lặp — giữ nguyên RequestId khi phản hồi bị mất hoặc gửi lại cùng nội dung.
     if (!previous || previous.fingerprint !== fingerprint) previous = { fingerprint, requestId: crypto.randomUUID() }; sessionStorage.setItem('tb-checkout', JSON.stringify(previous));
-    const guest = !state.user;
-    const order = await api(guest ? '/orders/guest' : '/orders', 'POST', { ...draft, requestId: previous.requestId }); saveCart([]); $('#checkout-form').reset(); toast('Đặt hàng COD thành công: ' + order.code); if (guest) { await navigate('cart'); $('#guest-receipt').textContent = 'Đã nhận đơn ' + order.code + ' · Tổng thanh toán khi nhận bánh: ' + money(order.total); $('#guest-receipt').hidden = false; } else await navigate('orders');
+    const order = await api('/orders', 'POST', { ...draft, requestId: previous.requestId });
+    saveCart([]);
+    $('#checkout-form').reset();
+    toast('Đặt hàng COD thành công: ' + order.code);
+    await navigate('orders');
 });
 // ==================== UC08 / UC09 / UC14 — ĐƠN HÀNG ====================
 async function loadOrders() {
