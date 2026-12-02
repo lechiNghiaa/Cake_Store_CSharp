@@ -26,7 +26,7 @@
             <div id="catalog" class="cake-grid" aria-live="polite"></div><div class="pagination"><button id="prev-page" class="button secondary small">Trang trước</button><span id="page-label"></span><button id="next-page" class="button secondary small">Trang sau</button></div>
         </section>
         <!-- UC06–UC07 — Giỏ hàng và đặt COD / Tính tổng COD. -->
-        <section id="page-cart" class="page" hidden><div class="section-heading"><div><span class="eyebrow">MÓN NGON BẠN ĐÃ CHỌN</span><h1>Giỏ hàng và đặt COD</h1></div></div><p id="guest-receipt" class="panel" role="status" hidden></p><div class="checkout"><div id="cart-lines" class="panel"></div><form id="checkout-form" class="panel"><h2>Thông tin nhận bánh</h2><label>Người nhận<input name="recipient" required maxlength="100" autocomplete="name"></label><label>Số điện thoại<input name="phone" required maxlength="30" autocomplete="tel"></label><label>Địa chỉ giao hàng<textarea name="address" required maxlength="500" autocomplete="street-address"></textarea></label><label>Ghi chú<textarea name="note" maxlength="500"></textarea></label><div id="cart-total" class="total"></div><p class="hint">Thanh toán COD khi nhận bánh. Phí giao hàng 20.000 ₫. Tồn và giá được kiểm tra lại khi đặt đơn.</p><button class="button full" id="place-order">Đặt hàng COD</button></form></div></section>
+        <section id="page-cart" class="page" hidden><div class="section-heading"><div><span class="eyebrow">MÓN NGON BẠN ĐÃ CHỌN</span><h1>Giỏ hàng và đặt COD</h1></div></div><button type="button" class="button" id="cart-sign-in" hidden>Đăng nhập để đặt bánh</button><div class="checkout"><div id="cart-lines" class="panel"></div><form id="checkout-form" class="panel"><h2>Thông tin nhận bánh</h2><label>Người nhận<input name="recipient" required maxlength="100" autocomplete="name"></label><label>Số điện thoại<input name="phone" required maxlength="30" autocomplete="tel"></label><label>Địa chỉ giao hàng<textarea name="address" required maxlength="500" autocomplete="street-address"></textarea></label><label>Ghi chú<textarea name="note" maxlength="500"></textarea></label><div id="cart-total" class="total"></div><p class="hint">Thanh toán COD khi nhận bánh. Phí giao hàng 20.000 ₫. Tồn và giá được kiểm tra lại khi đặt đơn.</p><button class="button full" id="place-order">Đặt hàng COD</button></form></div></section>
         <!-- UC08–UC09 / UC14 — Theo dõi đơn hàng, Xử lý đơn hàng, Giao hàng và ghi nhận COD. -->
         <section id="page-orders" class="page" hidden><div class="section-heading"><div><span class="eyebrow">HÀNH TRÌNH CỦA MÓN BÁNH</span><h1 id="orders-title">Theo dõi đơn hàng</h1></div><button id="refresh-orders" class="button secondary">Làm mới đơn hàng</button></div><div id="orders" aria-live="polite"></div></section>
         <!-- UC11 — Đối soát COD / Lập kỳ bàn giao COD / Điều chỉnh kỳ chưa duyệt. -->
@@ -40,6 +40,15 @@
     </main>
     <footer><a class="brand" href="#catalog">Tiệm Bánh<span class="brand-mark">tb.</span></a><p>Bánh mới mỗi ngày. Niềm vui trong từng miếng nhỏ.</p><span>Thanh toán khi nhận · Giao hàng nội bộ</span></footer>
     <!-- UC01–UC02 — Đăng nhập / Đăng ký, form có nhãn và điều kiện nhập. -->
+    <dialog id="cake-detail" aria-labelledby="cake-detail-title">
+        <form method="dialog"><button class="close" aria-label="Đóng chi tiết">×</button></form>
+        <h2 id="cake-detail-title"></h2>
+        <div class="cake-image"><img id="cake-detail-image" alt=""></div>
+        <p id="cake-detail-description"></p>
+        <p id="cake-detail-price" class="price"></p>
+        <p id="cake-detail-stock"></p>
+        <button type="button" class="button" id="cake-detail-add">Thêm vào giỏ</button>
+    </dialog>
     <dialog id="auth-dialog"><button class="close" id="auth-close" aria-label="Đóng">×</button><span class="eyebrow">CHÀO MỪNG ĐẾN TIỆM</span><h2 id="auth-title">Đăng nhập</h2><form id="auth-form"><label>Tên đăng nhập<input name="userName" required minlength="3" maxlength="60" autocomplete="username"></label><label>Mật khẩu<input name="password" type="password" required maxlength="100" autocomplete="current-password"></label><div id="register-fields" hidden><label>Họ tên<input name="fullName" maxlength="100" autocomplete="name"></label><label>Số điện thoại<input name="phone" maxlength="30" autocomplete="tel"></label></div><p id="auth-error" class="error" role="alert"></p><button class="button full" id="auth-submit">Đăng nhập</button></form><button class="link auth-toggle" id="auth-toggle">Chưa có tài khoản? Đăng ký</button></dialog>
     <!-- Log & error — vùng thông báo dùng cho mọi chức năng. -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
