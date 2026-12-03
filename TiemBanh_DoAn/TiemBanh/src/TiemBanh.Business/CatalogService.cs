@@ -21,6 +21,26 @@ public class CatalogService(BakeryStore s) {
   if(id.HasValue)Rules.Version(c.Version,r.Version);else s.Add(c);
   c.Code=r.Code.Trim();c.Name=r.Name.Trim();c.CategoryId=r.CategoryId;c.Price=r.Price;c.Description=r.Description;c.Image=r.Image;c.Active=r.Active;c.Version++;await s.SaveAsync();return new{c.Id,c.Version};
  });}
+
+    public Task<int> DeleteAsync(Actor actor, int id, long version)
+    {
+        Rules.Role(actor, "Admin");
+        return s.WriteAsync(async () =>
+        {
+            var cake = await s.Query<Cake>().Include(x => x.Inventory).SingleOrDefaultAsync(x => x.Id == id) ?? throw new BusinessException("NOT_FOUND",
+                "Không có bánh.",
+                404);
+            Rules.Version(cake.Version, version);
+            Rules.Check(cake.Inventory.OnHand == 0 && cake.Inventory.Reserved == 0,
+                "CAKE_HAS_STOCK",
+                "Bánh còn tồn hoặc đang được giữ. Hãy chuyển sang ngừng bán.");
+            var hasHistory = await s.Query<OrderLine>().AnyAsync(x => x.CakeId == id) || await s.Query<StockMovement>().AnyAsync(x => x.CakeId == id);
+            Rules.Check(!hasHistory, "CAKE_HAS_HISTORY", "Bánh đã có lịch sử. Hãy chuyển sang ngừng bán.");
+            s.Remove(cake.Inventory);
+            s.Remove(cake);
+            return cake.Id;
+        });
+    }
  // Điều chỉnh tồn — không giảm OnHand thấp hơn lượng đã giữ.
  public Task<object> StockAsync(Actor a,int id,StockRequest r){Rules.Role(a,"Admin");return s.WriteAsync<object>(async()=>{
   var x=await s.Query<Inventory>().SingleOrDefaultAsync(x=>x.CakeId==id)??throw new BusinessException("NOT_FOUND","Không có tồn kho.",404);Rules.Version(x.Version,r.Version);Rules.Stock(r.OnHand,x.Reserved);
