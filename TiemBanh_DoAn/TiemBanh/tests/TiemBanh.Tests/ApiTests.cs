@@ -29,7 +29,9 @@ public sealed class BakeryFactory:WebApplicationFactory<Program> {
  protected override void Dispose(bool disposing){base.Dispose(disposing);if(disposing)connection.Dispose();}
 }
 public class ApiTests {
- [Fact] public async Task GuestCheckout_ReservesOnce_AndKeepsOrderListPrivate(){
+    [Fact]
+    public async Task GuestCheckoutDoesNotCreateOrderOrReserveStock()
+    {
   using var factory=new BakeryFactory();
   await factory.Seed();
   using var scope=factory.Services.CreateScope();
@@ -39,16 +41,10 @@ public class ApiTests {
   await db.SaveChangesAsync();
   using var guest=factory.CreateClient();
   var request=new {requestId=Guid.NewGuid(),lines=new[]{new {cakeId=cake.Id,quantity=2}},recipient="Khách thử",phone="0900000000",address="Địa chỉ thử"};
-  var first=await guest.PostAsJsonAsync("/api/orders/guest",request);
-  Assert.Equal(HttpStatusCode.Created,first.StatusCode);
-  var receipt=await first.Content.ReadFromJsonAsync<JsonElement>();
-  Assert.Equal(90000m,receipt.GetProperty("total").GetDecimal());
-  var retry=await guest.PostAsJsonAsync("/api/orders/guest",request);
-  retry.EnsureSuccessStatusCode();
-  Assert.Equal(receipt.GetProperty("code").GetString(),(await retry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-  Assert.Equal(HttpStatusCode.Unauthorized,(await guest.GetAsync("/api/orders")).StatusCode);
-  Assert.Equal(1,await db.Set<Order>().CountAsync());
-  Assert.Equal(2,await db.Set<Inventory>().SumAsync(i=>i.Reserved));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsJsonAsync("/api/orders", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.PostAsJsonAsync("/api/orders/guest", request)).StatusCode);
+        Assert.Equal(0, await db.Set<Order>().CountAsync());
+        Assert.Equal(0, await db.Set<Inventory>().SumAsync(i => i.Reserved));
  }
  // Một ca xuyên suốt có kiểm chứng từng giai đoạn để giữ dữ liệu nhất quán.
  [Fact] public async Task HTTP_LuongCOD_VaPhanQuyen(){
@@ -63,6 +59,20 @@ public class ApiTests {
   // UC03 — Hồ sơ cá nhân.
   var profile=await Json(await c.PutAsJsonAsync("/api/auth/me",new{fullName="Khách kiểm thử",phone="0900000000",address="Địa chỉ test"}));Assert.Equal("Khách kiểm thử",profile.GetProperty("fullName").GetString());
   // UC10 — Thêm bánh, Điều chỉnh tồn và phân quyền Admin.
+        var unused = await Json(await admin.PostAsJsonAsync("/api/cakes", new
+        {
+            code = "UNUSED",
+            name = "Bánh chưa bán",
+            categoryId = 1,
+            price = 50000m
+        }));
+        var unusedId = unused.GetProperty("id").GetInt32();
+        var unusedVersion = unused.GetProperty("version").GetInt64();
+        var deletePath = $"/api/cakes/{unusedId}?version={unusedVersion}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await e.DeleteAsync(deletePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/cakes/{unusedId}?version={unusedVersion + 1}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(deletePath)).StatusCode);
+        Assert.Equal(0, (await Json(await anon.GetAsync("/api/cakes?search=UNUSED"))).GetProperty("total").GetInt32());
   var cake=await Json(await admin.PostAsJsonAsync("/api/cakes",new{code="TEST01",name="Bánh kiểm thử",categoryId=1,price=50000m}));var cakeId=cake.GetProperty("id").GetInt32();
   var list=await Json(await admin.GetAsync("/api/cakes/manage"));var item=list.GetProperty("items")[0];
   await Json(await admin.PutAsJsonAsync($"/api/cakes/{cakeId}/stock",new{onHand=10,version=item.GetProperty("stockVersion").GetInt64(),reason="Kiểm thử"}));
@@ -120,6 +130,16 @@ public class ApiTests {
   await Json(await d.PostAsJsonAsync($"/api/orders/{fid}/actions",new{action="fail",version=4,deliveryAttemptId=failed.GetProperty("deliveries")[0].GetProperty("id").GetInt32(),reason="Không liên hệ được"}));
   await Json(await e.PostAsJsonAsync($"/api/orders/{fid}/actions",new{action="close-failed",version=5,reason="Một bánh hỏng",damagedLines=new[]{new{cakeId,quantity=1}}}));
   inventory=(await Json(await admin.GetAsync("/api/cakes/manage"))).GetProperty("items")[0];Assert.Equal(7,inventory.GetProperty("onHand").GetInt32());Assert.Equal(0,inventory.GetProperty("reserved").GetInt32());
+        var historyVersion = inventory.GetProperty("version").GetInt64();
+        await Json(await admin.PutAsJsonAsync($"/api/cakes/{cakeId}/stock", new
+        {
+            onHand = 0,
+            version = inventory.GetProperty("stockVersion").GetInt64(),
+            reason = "Kiểm tra giữ lịch sử"
+        }));
+        var rejectDelete = await admin.DeleteAsync($"/api/cakes/{cakeId}?version={historyVersion}");
+        Assert.Equal(HttpStatusCode.Conflict, rejectDelete.StatusCode);
+        Assert.Contains("CAKE_HAS_HISTORY", await rejectDelete.Content.ReadAsStringAsync());
  }
  // Đặt hàng nhiều dòng — lỗi dòng sau phải rollback giữ tồn và toàn bộ đơn.
  [Fact] public async Task HTTP_DatNhieuDong_ThieuTon_RollbackTatCa(){
