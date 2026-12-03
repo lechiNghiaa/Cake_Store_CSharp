@@ -15,15 +15,20 @@ public class OrderService(BakeryStore s) {
  }
  public static object View(Order o)=>new{o.Id,o.Code,o.CustomerId,o.Recipient,o.Phone,o.Address,o.Note,o.Total,o.Shipping,o.Status,o.CreatedAt,o.Version,o.RequestId,Lines=o.Lines.Select(x=>new{x.CakeId,x.CakeName,x.UnitPrice,x.Quantity}),History=o.History.OrderBy(x=>x.Id).Select(x=>new{x.From,x.To,x.Reason,x.At,x.ActorId}),Deliveries=o.Deliveries.OrderBy(x=>x.Sequence).Select(x=>new{x.Id,x.DriverId,x.Sequence,x.Result,x.Reason})};
  // Đặt hàng COD — chuẩn hóa giỏ, chống gửi lặp và tự tính giá phía máy chủ.
- public Task<object> PlaceAsync(Actor? customer,CreateOrderRequest r) {
-  if(customer!=null) Rules.Role(customer,"Customer");
+    public Task<object> PlaceAsync(Actor customer, CreateOrderRequest r)
+    {
+        Rules.Role(customer, "Customer");
   return s.WriteAsync<object>(async()=>{
   Rules.Check(r.RequestId!=Guid.Empty&&r.Lines.Count>0&&r.Lines.All(x=>x.Quantity>0&&x.Quantity<=10000),"INVALID_CART","Giỏ hàng không hợp lệ.",400);
   var lines=r.Lines.GroupBy(x=>x.CakeId).Select(g=>new LineRequest(g.Key,g.Sum(x=>x.Quantity))).OrderBy(x=>x.CakeId).ToList();
   var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new{lines,r.Recipient,r.Phone,r.Address,r.Note}))));
-  var customerId=customer?.Id ?? await GuestActorIdAsync();
+            var customerId = customer.Id;
   var old=await Full().SingleOrDefaultAsync(x=>x.CustomerId==customerId&&x.RequestId==r.RequestId);
-  if(old!=null){Rules.Check(old.RequestHash==hash,"REQUEST_REUSED","Mã yêu cầu đã dùng cho nội dung khác.");return Receipt(old);}
+            if (old != null)
+            {
+                Rules.Check(old.RequestHash == hash, "REQUEST_REUSED", "Mã yêu cầu đã dùng cho nội dung khác.");
+                return View(old);
+            }
   var o=new Order{CustomerId=customerId,RequestId=r.RequestId,RequestHash=hash,Code="TB"+Guid.NewGuid().ToString("N")[..16].ToUpperInvariant(),Recipient=r.Recipient.Trim(),Phone=r.Phone.Trim(),Address=r.Address.Trim(),Note=r.Note,Shipping=Rules.Shipping};
   foreach(var line in lines) {
    var c=await s.Query<Cake>().Include(x=>x.Inventory).SingleOrDefaultAsync(x=>x.Id==line.CakeId&&x.Active)??throw new BusinessException("CAKE_UNAVAILABLE","Bánh không còn được bán.");
@@ -32,18 +37,12 @@ public class OrderService(BakeryStore s) {
    s.Add(new StockMovement{CakeId=c.Id,ActorId=customerId,ReservedDelta=line.Quantity,Reason="Đặt hàng COD: "+o.Code});
   }
   // Tính tổng COD — tiền bánh theo snapshot + phí giao hàng.
-  o.Total=Rules.Total(o.Lines.Select(x=>(x.UnitPrice,x.Quantity)),o.Shipping);o.History.Add(new OrderHistory{ActorId=customerId,To="Pending",Reason="Đặt hàng COD"});s.Add(o);await s.SaveAsync();return Receipt(o);
-  });
-  object Receipt(Order order)=>customer==null ? new {order.Code,order.Total} : View(order);
- }
- // Định danh nội bộ cho lịch sử xử lý và giữ tồn của đơn vãng lai.
- async Task<int> GuestActorIdAsync(){
-  var guest=await s.Query<AppUser>().SingleOrDefaultAsync(u=>u.Role=="Guest");
-  if(guest!=null)return guest.Id;
-  guest=new AppUser{Role="Guest",Active=false,FullName="Khách vãng lai",UserName="guest-"+Guid.NewGuid().ToString("N")};
-  s.Add(guest);
-  await s.SaveAsync();
-  return guest.Id;
+            o.Total = Rules.Total(o.Lines.Select(x => (x.UnitPrice, x.Quantity)), o.Shipping);
+            o.History.Add(new OrderHistory { ActorId = customerId, To = "Pending", Reason = "Đặt hàng COD" });
+            s.Add(o);
+            await s.SaveAsync();
+            return View(o);
+        });
  }
  // Xử lý đơn hàng / Giao hàng và ghi nhận COD — kiểm quyền tại nghiệp vụ.
  public Task<object> ActionAsync(Actor a,int id,OrderActionRequest r)=>s.WriteAsync<object>(async()=>{
