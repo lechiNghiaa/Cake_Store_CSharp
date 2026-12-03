@@ -5,6 +5,7 @@ namespace TiemBanh.DataAccess;
 public class BakeryStore(BakeryDbContext db) {
  public IQueryable<T> Query<T>() where T:class => db.Set<T>();
  public void Add<T>(T entity) where T:class => db.Add(entity);
+ public void Remove<T>(T entity) where T:class => db.Remove(entity);
  public Task<int> SaveAsync() => db.SaveChangesAsync();
  // Kiểm tra sẵn sàng — DB kết nối được và migration không còn chờ áp dụng.
  public async Task<bool> ReadyAsync() {try{return await db.Database.CanConnectAsync()&&! (await db.Database.GetPendingMigrationsAsync()).Any();}catch{return false;}}
