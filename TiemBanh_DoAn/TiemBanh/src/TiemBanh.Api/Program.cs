@@ -14,7 +14,12 @@ var key=builder.Configuration["Jwt:SigningKey"]??throw new InvalidOperationExcep
 if(Encoding.UTF8.GetByteCount(key)<32)throw new InvalidOperationException("JWT key phải có ít nhất 32 byte.");
 builder.Services.AddBakery(builder.Configuration);builder.Services.AddControllers().AddJsonOptions(o=>o.JsonSerializerOptions.ReferenceHandler=System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles);
 builder.Services.AddEndpointsApiExplorer();builder.Services.AddSwaggerGen();
-builder.Services.AddRateLimiter(o=>o.AddPolicy("auth",context=>RateLimitPartition.GetFixedWindowLimiter((context.Connection.RemoteIpAddress?.ToString()??"unknown")+(context.Request.Path=="/api/orders/guest"?"-guest":"-auth"),_=>new FixedWindowRateLimiterOptions{PermitLimit=15,Window=TimeSpan.FromMinutes(1),QueueLimit=0})).RejectionStatusCode=429);
+builder.Services.AddRateLimiter(o => o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter((context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), _ => new FixedWindowRateLimiterOptions
+{
+    PermitLimit = 15,
+    Window = TimeSpan.FromMinutes(1),
+    QueueLimit = 0
+})).RejectionStatusCode = 429);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>{
  o.TokenValidationParameters=new TokenValidationParameters{ValidateIssuerSigningKey=true,IssuerSigningKey=new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),ValidateIssuer=true,ValidIssuer="TiemBanh",ValidateAudience=true,ValidAudience="TiemBanhClients",ValidateLifetime=true,ClockSkew=TimeSpan.FromSeconds(15)};
  // Đăng nhập / Khóa tài khoản — thu hồi hiệu lực token theo SecurityStamp.
